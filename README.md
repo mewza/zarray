@@ -1,11 +1,11 @@
-ZArray is a C++ class (v1.2) that allows SIMD vector arrays to be indexed by
+ZArray is a C++ class (v1.4) that allows SIMD vector arrays to be indexed by
 integer equivalent in vector size vectors such as int8, int4, int2
 
 LICENSE: FREE for commercial and non-commercial use,
 it is an ENJOYWARE and hope it speeds up your project for you. Credit mention
 always welcome, as usual.
 
-NEW (v1.2): Can it be further optimized? YES it can be!  Here's the update enjoy.
+NEW (v1.4): Has been further optimized and compatible with all platforms
 
     Example usage: 
 
