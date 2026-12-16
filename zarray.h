@@ -52,22 +52,6 @@
 #include <arm_neon.h>
 #endif
 
-typedef simd_float2 float2v;
-typedef simd_float4 float4v;
-typedef simd_float8 float8v;
-
-typedef simd_double2 double2v;
-typedef simd_double4 double4v;
-typedef simd_double8 double8v;
-
-typedef simd_long8 long8v;
-typedef simd_long4 long4v;
-typedef simd_long2 long2v;
-
-typedef simd_int2 int2v;
-typedef simd_int4 int4v;
-typedef simd_int8 int8v;
-
 template<typename T>
 concept IsVector = requires { T{}[0]; };
 
