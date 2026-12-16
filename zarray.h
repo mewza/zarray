@@ -58,11 +58,6 @@
 #include <arm_neon.h>
 #endif
 
-// const1.h (the Surrealizer header this ZArray comes from) has its own ZArray and the same helpers as below.
-// If it was included first (it always defines MSSFLOAT_IS_FLOAT; this file never does), its ZArray is used and
-// nothing here is defined. Include const1.h before zarray.h, or only one of the two.
-#ifndef MSSFLOAT_IS_FLOAT
-
 template<typename T>
 concept IsVector = requires { T{}[0]; };
 
@@ -316,5 +311,3 @@ public:
     template<typename I, std::enable_if_t<is_simd_vector<I>::value, int> = 0>
     ZProxy operator[](const I& i) { return ZProxy(*this, IT(i)); }
 };
-
-#endif // MSSFLOAT_IS_FLOAT: const1.h was not included first
