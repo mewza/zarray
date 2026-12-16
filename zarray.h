@@ -8,8 +8,6 @@
     it is an ENJOYWARE and hope it speeds up your project for you. Credit mention
     always welcome, as usual.
     
-    NEW (v1.12: Can it be further optimized? YES it can be! and this is the living proof.
-    
     NEW (v1.4): compiles on its own (defines is_simd_vector, includes every header it
     uses) and is tested lane by lane on Apple Silicon / arm64 (macOS, iOS, Catalyst) and
     Intel x86_64, universal binaries too. Writes (scatter) are 1.3x - 1.9x faster on Apple
