@@ -2,25 +2,30 @@
     ZArray is a C++ class (v1.4) that allows SIMD vector arrays to be indexed by
     integer equivalent in vector size vectors such as int8, int4, int2
  
-    © 2021-2026 Dmitry Boldyrev. All rights reserved.
+    © 2026 Dmitry Boldyrev. All rights reserved.
     
     LICENSE: FREE for commercial and non-commercial use,
     it is an ENJOYWARE and hope it speeds up your project for you. 
     Credit mention always welcome, as usual.
     
     NEW (v1.4): compiles on its own (defines is_simd_vector, includes every header it
-    uses) and is tested lane by lane on Apple Silicon / arm64 (macOS, iOS, Catalyst) and
-    Intel x86_64, universal binaries too. Writes (scatter) are 1.3x - 1.9x faster on Apple
-    Silicon: every lane's element index in one vector op, then one plain store per lane.
+    uses); no typedefs: use the simd_* types (simd_float4, simd_double8, simd_int4 ...).
+    Tested lane by lane on Apple Silicon / arm64 (macOS, iOS, Catalyst) and Intel x86_64,
+    universal binaries too. Writes (arr[idx] = v, scatter) are 1.3x - 1.9x faster on Apple
+    Silicon: all lanes' element indices at once (ii * SIZE + K: one vector shift + or),
+    then one plain store per lane. Fewer instructions on Intel x86_64 too.
+    scatter_contiguous() stores through a may_alias pointer (no strict-aliasing UB).
+    Reads (arr[idx], gather) load one lane at a time: NEON has no gather instruction.
+    The TBL fast path is gather_contiguous(b), for indices b, b+1, ... b+SIZE-1.
     Same index in every lane? Use the plain arr[i]: one whole-vector load / store.
     
     Example usage: 
 
-    ZArray<double4v> arr[1024], aVec = 0.0;
+    ZArray<simd_double4> arr[1024], aVec = 0.0;
     for (int i=0; i<1024; i++) {
-        arr[i] = double4{ i, -i,  M_PI, -M_PI };
+        arr[i] = simd_double4{ i, -i,  M_PI, -M_PI };
     }
-    int4v idx = { 0, 1, 100, 500 };
+    simd_int4 idx = { 0, 1, 100, 500 };
     
     aVec = arr[idx];  
     
@@ -28,7 +33,7 @@
 
     // lets change indexes to 10, 20, 30 and 40
     
-    idx = int4{ 10, 20, 30, 40 };
+    idx = simd_int4{ 10, 20, 30, 40 };
     
     arr[idx] = aVec; 
 
@@ -46,11 +51,17 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <type_traits>
 #include <utility>
 #if defined(__aarch64__) && defined(__ARM_NEON)
 #include <arm_neon.h>
 #endif
+
+// const1.h (the Surrealizer header this ZArray comes from) has its own ZArray and the same helpers as below.
+// If it was included first (it always defines MSSFLOAT_IS_FLOAT; this file never does), its ZArray is used and
+// nothing here is defined. Include const1.h before zarray.h, or only one of the two.
+#ifndef MSSFLOAT_IS_FLOAT
 
 template<typename T>
 concept IsVector = requires { T{}[0]; };
@@ -121,7 +132,7 @@ struct ZArray
 
     // ─────────────────────────────────────────────────────────────
     //  Scalar access — arr[i] returns T& for plain integer index.
-    //  Makes  arr[i] = double4{...}  work naturally.
+    //  Makes  arr[i] = simd_double4{...}  work naturally.
     // ─────────────────────────────────────────────────────────────
     T&       operator[](size_t i)       { return dd[i]; }
     const T& operator[](size_t i) const { return dd[i]; }
@@ -130,9 +141,10 @@ struct ZArray
     //  Core gather/scatter — generic, works for ALL SIMD types, on
     //  arm64 and x86_64 alike: lane K lives at dd[ii[K]][K].
     //  Gather: one load per lane (NEON has no gather instruction).
-    //  Scatter: every lane's element index in one vector op
-    //  (ii * SIZE + K), then one plain store per lane into dd seen
-    //  as an array of Base: no per-lane address arithmetic.
+    //  Scatter: all lanes' element indices at once (ii * SIZE + K:
+    //  a vector shift + or), then one plain store per lane into dd
+    //  seen as one flat array of Base.
+    //  (If N * SIZE does not fit idx_t: stores lane by lane.)
     // ─────────────────────────────────────────────────────────────
 private:
     typedef Base __attribute__((may_alias)) BaseA;   // dd seen as one flat array of Base
@@ -151,11 +163,13 @@ private:
     static void scatter_impl(T* dd, const IT& ii, const T& v, std::index_sequence<K...>) {
         if constexpr (SIZE == 1)
             dd[ii[0]] = v;
-        else {
+        else if constexpr ((unsigned long long)N * SIZE - 1 <= (unsigned long long)std::numeric_limits<idx_t>::max()) {
             const IT e = ii * (idx_t)SIZE + IT{ (idx_t)K... };   // element index of every lane
             BaseA* b = reinterpret_cast<BaseA*>(dd);
             ((b[e[K]] = v[K]), ...);
         }
+        else
+            ((dd[ii[K]][K] = v[K]), ...);
     }
 
     template<size_t... K>
@@ -232,10 +246,10 @@ public:
     [[gnu::hot, gnu::always_inline]]
     void scatter_contiguous(idx_t base, const T& v) {
         if constexpr (SIZE == 4 && sizeof(Base) == 4) {
-            reinterpret_cast<Base*>(&dd[base    ])[0] = v[0];
-            reinterpret_cast<Base*>(&dd[base + 1])[1] = v[1];
-            reinterpret_cast<Base*>(&dd[base + 2])[2] = v[2];
-            reinterpret_cast<Base*>(&dd[base + 3])[3] = v[3];
+            reinterpret_cast<BaseA*>(&dd[base    ])[0] = v[0];
+            reinterpret_cast<BaseA*>(&dd[base + 1])[1] = v[1];
+            reinterpret_cast<BaseA*>(&dd[base + 2])[2] = v[2];
+            reinterpret_cast<BaseA*>(&dd[base + 3])[3] = v[3];
         }
         else {
             IT ii;
@@ -294,7 +308,7 @@ public:
     // ─────────────────────────────────────────────────────────────
     //  Vector-indexed operator[] — SFINAE ensures no ambiguity
     //  with the scalar operator[](size_t) above.
-    //  int/size_t → scalar overload,  int4v/int8v → this one.
+    //  int/size_t → scalar overload,  simd_int4/simd_int8 → this one.
     // ─────────────────────────────────────────────────────────────
     template<typename I, std::enable_if_t<is_simd_vector<I>::value, int> = 0>
     ZProxyConst operator[](const I& i) const { return ZProxyConst(*this, IT(i)); }
@@ -303,3 +317,4 @@ public:
     ZProxy operator[](const I& i) { return ZProxy(*this, IT(i)); }
 };
 
+#endif // MSSFLOAT_IS_FLOAT: const1.h was not included first
